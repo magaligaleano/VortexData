@@ -1,0 +1,42 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum JobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model Job {
+  id           String            @id @default(uuid()) @db.Uuid
+  originalName String
+  storagePath  String
+  status       JobStatus         @default(PENDING)
+  totalRows    Int               @default(0)
+  validRows    Int               @default(0)
+  invalidRows  Int               @default(0)
+  errorMessage String?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  records      ProcessedRecord[]
+
+  @@index([status, createdAt])
+}
+
+model ProcessedRecord {
+  id        String   @id @default(uuid()) @db.Uuid
+  jobId     String   @db.Uuid
+  rowNumber Int
+  data      Json
+  createdAt DateTime @default(now())
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, rowNumber])
+}
