@@ -121,7 +121,13 @@ async function refreshJobsForPolling() {
     const job = await response.json();
     if (!response.ok) throw new Error(job.error || "No se pudo consultar el job");
     renderJobs([job]);
-    if (job.status === "COMPLETED" || job.status === "FAILED") pollingJobId = null;
+    if (job.status === "COMPLETED" || job.status === "FAILED") {
+      pollingJobId = null;
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    }
   } catch (error) {
     showNotice(error.message);
   }

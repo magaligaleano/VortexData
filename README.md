@@ -62,6 +62,16 @@ Los jobs llevan un contador de intentos. Los jobs `PROCESSING` sin actividad dur
 
 El `file-processor` reclama jobs `PENDING`, lee el CSV por streaming, valida filas con un worker pool y persiste las filas válidas en lotes mediante `pgx.CopyFrom`.
 
+## Prueba de carga
+
+Desde PowerShell en Windows:
+
+```powershell
+.\scripts\load-test.ps1 -Rows 250000
+```
+
+El script crea un usuario temporal, genera un CSV, lo sube a la API y espera hasta 10 minutos a que el job finalice. Reporta tiempos y conteos de filas.
+
 ## Pausar y retomar
 
 ```bash
