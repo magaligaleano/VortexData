@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: services/file-processor/go.sum
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install and build web API
+        working-directory: services/web-api
+        env:
+          DATABASE_URL: postgresql://vortexdata:vortexdata@localhost:5432/vortexdata
+        run: |
+          npm install
+          npx prisma generate
+          npm run build
+
+      - name: Test file processor
+        working-directory: services/file-processor
+        run: |
+          test -z "$(gofmt -l cmd/processor/*.go)"
+          CGO_ENABLED=0 go test ./...
+
+      - name: Validate Docker Compose
+        run: docker compose config
+
+  integration:
+    runs-on: ubuntu-latest
+    needs: test
+
+    env:
+      JWT_SECRET: ci-long-random-jwt-secret
+      INTERNAL_PROCESSOR_TOKEN: ci-long-random-internal-token
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build and start services
+        run: docker compose up -d --build
+
+      - name: Wait for services
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://localhost:3000/health >/dev/null \
+              && curl -fsS http://localhost:8081/health >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose ps
+          docker compose logs
+          exit 1
+
+      - name: Smoke test CSV processing
+        env:
+          USER_EMAIL: ci-${{ github.run_id }}@example.com
+          USER_PASSWORD: una-clave-de-8-caracteres
+        run: |
+          register_body=$(printf '{"email":"%s","password":"%s"}' "$USER_EMAIL" "$USER_PASSWORD")
+          register_response=$(curl -fsS -X POST \
+            -H 'content-type: application/json' \
+            -d "$register_body" \
+            http://localhost:3000/auth/register)
+          token=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])' <<<"$register_response")
+
+          printf 'id,name\n1,Ada\n2,Grace\n,Missing\n' > ci-load.csv
+          job_response=$(curl -fsS -X POST \
+            -H "Authorization: Bearer $token" \
+            -F 'file=@ci-load.csv' \
+            http://localhost:3000/jobs)
+          job_id=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])' <<<"$job_response")
+
+          for attempt in $(seq 1 60); do
+            job=$(curl -fsS \
+              -H "Authorization: Bearer $token" \
+              "http://localhost:3000/jobs/$job_id")
+            status=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["status"])' <<<"$job")
+            if [ "$status" = "COMPLETED" ] || [ "$status" = "FAILED" ]; then
+              break
+            fi
+            sleep 1
+          done
+
+          python3 -c 'import json,sys; job=json.loads(sys.argv[1]); assert job["status"]=="COMPLETED", job; assert job["totalRows"]==3, job; assert job["validRows"]==2, job; assert job["invalidRows"]==1, job; print(json.dumps(job, indent=2))' "$job"
+
+      - name: Show service logs on failure
+        if: failure()
+        run: docker compose logs

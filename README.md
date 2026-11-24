@@ -1,5 +1,7 @@
 # VortexData
 
+[![CI](https://github.com/magaligaleano/VortexData/actions/workflows/ci.yml/badge.svg)](https://github.com/magaligaleano/VortexData/actions/workflows/ci.yml)
+
 Sistema de ingestión y procesamiento concurrente de archivos CSV.
 
 ## Levantar el entorno
