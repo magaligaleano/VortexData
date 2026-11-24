@@ -27,6 +27,9 @@ services:
       NODE_ENV: ${NODE_ENV:-development}
       PORT: ${WEB_API_PORT:-3000}
       DATABASE_URL: postgresql://${POSTGRES_USER:-vortexdata}:${POSTGRES_PASSWORD:-vortexdata}@postgres:5432/${POSTGRES_DB:-vortexdata}
+      JWT_SECRET: ${JWT_SECRET:-replace-with-a-long-random-secret}
+      INTERNAL_PROCESSOR_TOKEN: ${INTERNAL_PROCESSOR_TOKEN:-replace-with-a-long-random-internal-token}
+      FILE_PROCESSOR_URL: http://file-processor:8081
       UPLOADS_DIR: /shared/uploads
     ports:
       - "${WEB_API_PORT:-3000}:3000"
@@ -42,11 +45,20 @@ services:
       dockerfile: Dockerfile
     container_name: vortexdata-file-processor
     restart: unless-stopped
+    ports:
+      - "${PROCESSOR_PORT:-8081}:8081"
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-vortexdata}:${POSTGRES_PASSWORD:-vortexdata}@postgres:5432/${POSTGRES_DB:-vortexdata}?sslmode=disable
+      INTERNAL_PROCESSOR_TOKEN: ${INTERNAL_PROCESSOR_TOKEN:-replace-with-a-long-random-internal-token}
+      PROCESSOR_HTTP_ADDRESS: :8081
       UPLOADS_DIR: /shared/uploads
     volumes:
       - uploaded_files:/shared/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8081/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     depends_on:
       postgres:
         condition: service_healthy

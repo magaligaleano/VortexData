@@ -18,12 +18,35 @@ docker compose ps
 curl http://localhost:3000/health
 ```
 
+## Autenticación
+
+Registrar un usuario:
+
+```bash
+curl -X POST \
+  -H "Content-Type: application/json" \
+  -d '{"email":"usuario@example.com","password":"una-clave-de-8-caracteres"}' \
+  http://localhost:3000/auth/register
+```
+
+Iniciar sesión:
+
+```bash
+curl -X POST \
+  -H "Content-Type: application/json" \
+  -d '{"email":"usuario@example.com","password":"una-clave-de-8-caracteres"}' \
+  http://localhost:3000/auth/login
+```
+
+Ambos endpoints devuelven un JWT. Usalo como `Bearer token` en los endpoints de jobs.
+
 ## Crear un job de ingestión
 
 El endpoint recibe el archivo en el campo multipart `file`:
 
 ```bash
 curl -X POST \
+  -H "Authorization: Bearer <token>" \
   -F "file=@./archivo.csv" \
   http://localhost:3000/jobs
 ```
@@ -31,7 +54,8 @@ curl -X POST \
 Consultar el estado usando el `id` devuelto:
 
 ```bash
-curl http://localhost:3000/jobs/<job-id>
+curl -H "Authorization: Bearer <token>" \
+  http://localhost:3000/jobs/<job-id>
 ```
 
 El `file-processor` reclama jobs `PENDING`, lee el CSV por streaming, valida filas con un worker pool y persiste las filas válidas en lotes mediante `pgx.CopyFrom`.

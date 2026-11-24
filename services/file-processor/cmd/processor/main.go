@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	workerCount = 4
+	workerCount = 8
 	batchSize   = 500
 )
 
@@ -53,6 +53,17 @@ func main() {
 	defer pool.Close()
 
 	log.Println("file-processor ready")
+
+	internalAddress := os.Getenv("PROCESSOR_HTTP_ADDRESS")
+	if internalAddress == "" {
+		internalAddress = ":8081"
+	}
+	internalToken := os.Getenv("INTERNAL_PROCESSOR_TOKEN")
+	serverErrors := make(chan error, 1)
+	go func() {
+		serverErrors <- startInternalServer(ctx, pool, internalAddress, internalToken, os.Getenv("UPLOADS_DIR"))
+	}()
+
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 
@@ -60,6 +71,11 @@ func main() {
 		select {
 		case <-ctx.Done():
 			log.Println("file-processor shutting down")
+			return
+		case err := <-serverErrors:
+			if err != nil {
+				log.Fatalf("internal HTTP server: %v", err)
+			}
 			return
 		case <-ticker.C:
 			if err := processNextJob(ctx, pool); err != nil {

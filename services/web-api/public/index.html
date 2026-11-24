@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>VortexData</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main class="shell">
+      <header>
+        <div>
+          <p class="eyebrow">Dual-engine CSV processor</p>
+          <h1>VortexData</h1>
+        </div>
+        <a class="docs-link" href="/docs">API docs</a>
+      </header>
+
+      <section id="authSection" class="card">
+        <h2>Acceso</h2>
+        <div class="tabs" role="tablist">
+          <button id="loginTab" class="tab active" type="button">Iniciar sesión</button>
+          <button id="registerTab" class="tab" type="button">Registrarse</button>
+        </div>
+        <form id="authForm">
+          <label>Email<input id="email" type="email" autocomplete="email" required></label>
+          <label>Contraseña<input id="password" type="password" minlength="8" autocomplete="current-password" required></label>
+          <button id="authSubmit" type="submit">Iniciar sesión</button>
+        </form>
+      </section>
+
+      <section id="appSection" class="card hidden">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Sesión activa</p>
+            <h2 id="accountEmail"></h2>
+          </div>
+          <button id="logoutButton" class="secondary" type="button">Salir</button>
+        </div>
+
+        <form id="uploadForm">
+          <label>Archivo CSV<input id="csvFile" type="file" accept=".csv,text/csv" required></label>
+          <button type="submit">Procesar archivo</button>
+        </form>
+
+        <div class="section-head jobs-head">
+          <h2>Jobs</h2>
+          <button id="refreshJobs" class="secondary" type="button">Actualizar</button>
+        </div>
+        <div id="jobList" class="job-list"></div>
+      </section>
+
+      <div id="notice" class="notice hidden" role="alert"></div>
+    </main>
+    <script src="/app.js"></script>
+  </body>
+</html>
