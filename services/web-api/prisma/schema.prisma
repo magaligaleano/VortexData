@@ -19,6 +19,7 @@ model Job {
   originalName String
   storagePath  String
   status       JobStatus         @default(PENDING)
+  attemptCount Int               @default(0)
   totalRows    Int               @default(0)
   validRows    Int               @default(0)
   invalidRows  Int               @default(0)

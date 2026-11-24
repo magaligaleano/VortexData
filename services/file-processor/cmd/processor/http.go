@@ -75,7 +75,7 @@ func startInternalServer(ctx context.Context, pool *pgxpool.Pool, address, token
 			return
 		}
 
-		commandTag, err := pool.Exec(ctx, `UPDATE "Job" SET status = 'PROCESSING', "updatedAt" = NOW() WHERE id = $1 AND status = 'PENDING'`, payload.JobID)
+		commandTag, err := pool.Exec(ctx, `UPDATE "Job" SET status = 'PROCESSING', "attemptCount" = "attemptCount" + 1, "updatedAt" = NOW() WHERE id = $1 AND status = 'PENDING'`, payload.JobID)
 		if err != nil {
 			writeJSON(response, http.StatusInternalServerError, map[string]string{"error": "could not claim job"})
 			return

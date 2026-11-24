@@ -135,7 +135,7 @@ app.post("/jobs", authenticate, upload.single("file"), async (request: Authentic
     });
 
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 3_000);
+    const timeout = setTimeout(() => controller.abort(), 10_000);
     void startJobProcessing(
       { jobId: job.id, storagePath: request.file.path },
       controller.signal,
@@ -158,6 +158,7 @@ app.get("/jobs", authenticate, async (request: AuthenticatedRequest, response, n
         id: true,
         originalName: true,
         status: true,
+        attemptCount: true,
         totalRows: true,
         validRows: true,
         invalidRows: true,
@@ -186,6 +187,7 @@ app.get("/jobs/:id", authenticate, async (request: AuthenticatedRequest, respons
         id: true,
         originalName: true,
         status: true,
+        attemptCount: true,
         totalRows: true,
         validRows: true,
         invalidRows: true,

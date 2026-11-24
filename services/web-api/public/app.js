@@ -140,7 +140,7 @@ function renderJobs(jobs) {
     <article class="job">
       <div>
         <strong>${escapeHtml(job.originalName)}</strong>
-        <small>${job.totalRows ?? 0} totales · ${job.validRows ?? 0} válidas · ${job.invalidRows ?? 0} inválidas</small>
+        <small>${job.totalRows ?? 0} totales · ${job.validRows ?? 0} válidas · ${job.invalidRows ?? 0} inválidas · intento ${job.attemptCount ?? 0}</small>
         ${job.errorMessage ? `<small><br>${escapeHtml(job.errorMessage)}</small>` : ""}
       </div>
       <span class="status status-${job.status}">${job.status}</span>

@@ -21,6 +21,7 @@
           "id": { "type": "string", "format": "uuid" },
           "originalName": { "type": "string" },
           "status": { "type": "string", "enum": ["PENDING", "PROCESSING", "COMPLETED", "FAILED"] },
+          "attemptCount": { "type": "integer" },
           "totalRows": { "type": "integer" },
           "validRows": { "type": "integer" },
           "invalidRows": { "type": "integer" },

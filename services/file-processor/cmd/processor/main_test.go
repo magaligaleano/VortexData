@@ -1,6 +1,7 @@
 package main
 
 import (
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -55,5 +56,18 @@ func TestValidateRows(t *testing.T) {
 	}
 	if counts["valid"] != 1 || counts["invalid"] != 2 {
 		t.Fatalf("validation counts = %v, want valid=1 invalid=2", counts)
+	}
+}
+
+func TestValidateStoragePath(t *testing.T) {
+	root := t.TempDir()
+	inside := filepath.Join(root, "uploads", "file.csv")
+	if _, err := validateStoragePath(inside, filepath.Join(root, "uploads")); err != nil {
+		t.Fatalf("inside path rejected: %v", err)
+	}
+
+	outside := filepath.Join(root, "other", "file.csv")
+	if _, err := validateStoragePath(outside, filepath.Join(root, "uploads")); err == nil {
+		t.Fatal("outside path was accepted")
 	}
 }

@@ -86,6 +86,14 @@ func main() {
 }
 
 func processNextJob(ctx context.Context, pool *pgxpool.Pool) error {
+	if _, err := pool.Exec(ctx, `
+		UPDATE "Job"
+		SET status = 'PENDING', "errorMessage" = NULL, "updatedAt" = NOW()
+		WHERE status = 'PROCESSING' AND "updatedAt" < NOW() - INTERVAL '30 minutes'
+	`); err != nil {
+		return fmt.Errorf("recover stale jobs: %w", err)
+	}
+
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin claim transaction: %w", err)
@@ -108,7 +116,7 @@ func processNextJob(ctx context.Context, pool *pgxpool.Pool) error {
 		return fmt.Errorf("claim job: %w", err)
 	}
 
-	if _, err := tx.Exec(ctx, `UPDATE "Job" SET status = 'PROCESSING', "updatedAt" = NOW() WHERE id = $1`, id); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE "Job" SET status = 'PROCESSING', "attemptCount" = "attemptCount" + 1, "updatedAt" = NOW() WHERE id = $1`, id); err != nil {
 		return fmt.Errorf("mark job processing: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -125,7 +133,21 @@ func processNextJob(ctx context.Context, pool *pgxpool.Pool) error {
 	return nil
 }
 
-func processCSV(ctx context.Context, pool *pgxpool.Pool, jobID, storagePath string) error {
+func processCSV(ctx context.Context, pool *pgxpool.Pool, jobID, storagePath string) (resultErr error) {
+	if _, err := pool.Exec(ctx, `DELETE FROM "ProcessedRecord" WHERE "jobId" = $1`, jobID); err != nil {
+		return fmt.Errorf("prepare idempotent processing: %w", err)
+	}
+	defer func() {
+		if resultErr == nil {
+			return
+		}
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		defer cancel()
+		if _, err := pool.Exec(cleanupCtx, `DELETE FROM "ProcessedRecord" WHERE "jobId" = $1`, jobID); err != nil {
+			log.Printf("clean partial records for job %s: %v", jobID, err)
+		}
+	}()
+
 	file, err := os.Open(storagePath)
 	if err != nil {
 		return fmt.Errorf("open CSV: %w", err)

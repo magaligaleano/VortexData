@@ -58,6 +58,8 @@ curl -H "Authorization: Bearer <token>" \
   http://localhost:3000/jobs/<job-id>
 ```
 
+Los jobs llevan un contador de intentos. Los jobs `PROCESSING` sin actividad durante 30 minutos vuelven a `PENDING` para recuperarse, y cada reintento elimina los registros parciales anteriores antes de procesar nuevamente.
+
 El `file-processor` reclama jobs `PENDING`, lee el CSV por streaming, valida filas con un worker pool y persiste las filas válidas en lotes mediante `pgx.CopyFrom`.
 
 ## Pausar y retomar
