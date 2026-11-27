@@ -134,6 +134,26 @@ func processNextJob(ctx context.Context, pool *pgxpool.Pool) error {
 }
 
 func processCSV(ctx context.Context, pool *pgxpool.Pool, jobID, storagePath string) (resultErr error) {
+	jobCtx, stopHeartbeat := startJobHeartbeat(ctx, pool, jobID)
+	defer func() {
+		if err := stopHeartbeat(); err != nil {
+			if resultErr == nil {
+				resultErr = err
+			} else {
+				resultErr = fmt.Errorf("%v; %w", resultErr, err)
+			}
+		}
+	}()
+	defer func() {
+		if err := os.Remove(storagePath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			if resultErr == nil {
+				resultErr = fmt.Errorf("remove CSV: %w", err)
+			} else {
+				resultErr = fmt.Errorf("%v; remove CSV: %w", resultErr, err)
+			}
+		}
+	}()
+
 	if _, err := pool.Exec(ctx, `DELETE FROM "ProcessedRecord" WHERE "jobId" = $1`, jobID); err != nil {
 		return fmt.Errorf("prepare idempotent processing: %w", err)
 	}
@@ -173,7 +193,7 @@ func processCSV(ctx context.Context, pool *pgxpool.Pool, jobID, storagePath stri
 
 	for i := 0; i < workerCount; i++ {
 		workers.Add(1)
-		go validateRows(ctx, headers, rows, results, &workers)
+		go validateRows(jobCtx, headers, rows, results, &workers)
 	}
 
 	go func() {
@@ -191,7 +211,7 @@ func processCSV(ctx context.Context, pool *pgxpool.Pool, jobID, storagePath stri
 			}
 			select {
 			case rows <- csvRow{rowNumber: rowNumber, fields: append([]string(nil), fields...)}:
-			case <-ctx.Done():
+			case <-jobCtx.Done():
 				return
 			}
 		}
@@ -221,7 +241,7 @@ func processCSV(ctx context.Context, pool *pgxpool.Pool, jobID, storagePath stri
 		validRows++
 		batch = append(batch, result)
 		if len(batch) == batchSize {
-			if err := insertBatch(ctx, pool, jobID, batch); err != nil && processingErr == nil {
+			if err := insertBatch(jobCtx, pool, jobID, batch); err != nil && processingErr == nil {
 				processingErr = err
 			}
 			batch = batch[:0]
@@ -229,10 +249,13 @@ func processCSV(ctx context.Context, pool *pgxpool.Pool, jobID, storagePath stri
 	}
 
 	if len(batch) > 0 && processingErr == nil {
-		processingErr = insertBatch(ctx, pool, jobID, batch)
+		processingErr = insertBatch(jobCtx, pool, jobID, batch)
 	}
 	if processingErr != nil {
 		return processingErr
+	}
+	if err := stopHeartbeat(); err != nil {
+		return err
 	}
 
 	_, err = pool.Exec(ctx, `
@@ -244,6 +267,46 @@ func processCSV(ctx context.Context, pool *pgxpool.Pool, jobID, storagePath stri
 		return fmt.Errorf("complete job: %w", err)
 	}
 	return nil
+}
+
+func startJobHeartbeat(ctx context.Context, pool *pgxpool.Pool, jobID string) (context.Context, func() error) {
+	jobCtx, cancel := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	var heartbeatErr error
+	var stopOnce sync.Once
+
+	go func() {
+		ticker := time.NewTicker(time.Minute)
+		defer ticker.Stop()
+
+		for {
+			select {
+			case <-jobCtx.Done():
+				done <- nil
+				return
+			case <-ticker.C:
+				commandTag, err := pool.Exec(jobCtx, `UPDATE "Job" SET "updatedAt" = NOW() WHERE id = $1 AND status = 'PROCESSING'`, jobID)
+				if err != nil {
+					done <- fmt.Errorf("heartbeat job %s: %w", jobID, err)
+					cancel()
+					return
+				}
+				if commandTag.RowsAffected() != 1 {
+					done <- fmt.Errorf("heartbeat job %s: job is no longer processing", jobID)
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+
+	return jobCtx, func() error {
+		stopOnce.Do(func() {
+			cancel()
+			heartbeatErr = <-done
+		})
+		return heartbeatErr
+	}
 }
 
 func validateRows(ctx context.Context, headers []string, rows <-chan csvRow, results chan<- validationResult, workers *sync.WaitGroup) {
