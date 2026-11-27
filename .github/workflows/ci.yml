@@ -7,6 +7,11 @@ on:
 permissions:
   contents: read
 
+env:
+  POSTGRES_PASSWORD: ci-postgres-password
+  JWT_SECRET: ci-long-random-jwt-secret
+  INTERNAL_PROCESSOR_TOKEN: ci-long-random-internal-token
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -29,9 +34,9 @@ jobs:
       - name: Install and build web API
         working-directory: services/web-api
         env:
-          DATABASE_URL: postgresql://vortexdata:vortexdata@localhost:5432/vortexdata
+          DATABASE_URL: postgresql://vortexdata:ci-postgres-password@localhost:5432/vortexdata
         run: |
-          npm install
+          npm ci
           npx prisma generate
           npm run build
 
@@ -47,10 +52,6 @@ jobs:
   integration:
     runs-on: ubuntu-latest
     needs: test
-
-    env:
-      JWT_SECRET: ci-long-random-jwt-secret
-      INTERNAL_PROCESSOR_TOKEN: ci-long-random-internal-token
 
     steps:
       - name: Checkout
@@ -103,6 +104,30 @@ jobs:
           done
 
           python3 -c 'import json,sys; job=json.loads(sys.argv[1]); assert job["status"]=="COMPLETED", job; assert job["totalRows"]==3, job; assert job["validRows"]==2, job; assert job["invalidRows"]==1, job; print(json.dumps(job, indent=2))' "$job"
+
+          remaining_uploads=1
+          for attempt in $(seq 1 10); do
+            remaining_uploads=$(docker compose exec -T file-processor sh -c 'find /shared/uploads -type f | wc -l' | tr -d '[:space:]')
+            if [ "$remaining_uploads" = "0" ]; then
+              break
+            fi
+            sleep 1
+          done
+          test "$remaining_uploads" = "0"
+
+          for attempt in $(seq 1 9); do
+            rate_limit_status=$(curl -sS -o /dev/null -w '%{http_code}' \
+              -X POST \
+              -H "Authorization: Bearer $token" \
+              http://localhost:3000/jobs)
+            test "$rate_limit_status" = "400"
+          done
+
+          rate_limit_status=$(curl -sS -o /dev/null -w '%{http_code}' \
+            -X POST \
+            -H "Authorization: Bearer $token" \
+            http://localhost:3000/jobs)
+          test "$rate_limit_status" = "429"
 
       - name: Show service logs on failure
         if: failure()

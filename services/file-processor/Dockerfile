@@ -9,7 +9,7 @@ RUN go build -o /out/file-processor ./cmd/processor
 FROM alpine:3.21
 
 RUN apk add --no-cache wget
-RUN adduser -D -H appuser
+RUN addgroup -g 10001 sharedfiles && adduser -D -H -G sharedfiles appuser
 WORKDIR /app
 COPY --from=builder /out/file-processor /app/file-processor
 USER appuser

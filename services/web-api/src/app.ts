@@ -2,6 +2,7 @@ import "dotenv/config";
 import path from "node:path";
 import { mkdir } from "node:fs/promises";
 import express, { type NextFunction, type Request, type Response } from "express";
+import { rateLimit } from "express-rate-limit";
 import multer from "multer";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
@@ -13,6 +14,24 @@ const prisma = new PrismaClient();
 const port = Number(process.env.PORT ?? 3000);
 const uploadsDir = process.env.UPLOADS_DIR ?? "/shared/uploads";
 const jwtSecret = process.env.JWT_SECRET;
+const authRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_request, response) => {
+    response.status(429).json({ error: "Too many requests, please try again later." });
+  },
+});
+const jobCreationRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_request, response) => {
+    response.status(429).json({ error: "Too many requests, please try again later." });
+  },
+});
 
 if (!jwtSecret) {
   throw new Error("JWT_SECRET is required");
@@ -67,7 +86,7 @@ app.get("/docs", (_request, response) => {
   response.sendFile(path.join(process.cwd(), "public", "docs.html"));
 });
 
-app.post("/auth/register", async (request, response, next) => {
+app.post("/auth/register", authRateLimit, async (request, response, next) => {
   try {
     const email = normalizeEmail(request.body?.email);
     const password = request.body?.password;
@@ -93,7 +112,7 @@ app.post("/auth/register", async (request, response, next) => {
   }
 });
 
-app.post("/auth/login", async (request, response, next) => {
+app.post("/auth/login", authRateLimit, async (request, response, next) => {
   try {
     const email = normalizeEmail(request.body?.email);
     const password = request.body?.password;
@@ -113,7 +132,7 @@ app.post("/auth/login", async (request, response, next) => {
   }
 });
 
-app.post("/jobs", authenticate, upload.single("file"), async (request: AuthenticatedRequest, response, next) => {
+app.post("/jobs", jobCreationRateLimit, authenticate, upload.single("file"), async (request: AuthenticatedRequest, response, next) => {
   try {
     if (!request.file || !request.userId) {
       response.status(400).json({ error: "A CSV file is required in the 'file' field" });
